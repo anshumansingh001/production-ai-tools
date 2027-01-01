@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebCrypto Ed25519 / SHA-256 Evidence Hash-Chain Verifier — Anshuman Singh</title>
+<style>
+  :root { --bg:#FAF9F6; --surface:#FFFFFF; --border:#D6D1C7; --text:#111827; --muted:#4B5563; --accent:#047857; --accent-bg:#ECFDF5; --danger:#B91C1C; --danger-bg:#FEF2F2; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; --serif:Georgia,serif; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); line-height:1.6; padding:32px 18px 60px; }
+  .wrap { max-width:900px; margin:0 auto; }
+  a { color:var(--accent); font-weight:600; text-decoration:none; }
+  .eyebrow { font-family:var(--mono); font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:var(--accent); }
+  h1 { font-family:var(--serif); font-size:clamp(26px,3.6vw,36px); margin:6px 0 10px; }
+  .actions { display:flex; flex-wrap:wrap; gap:10px; margin:18px 0; }
+  button { padding:9px 15px; border-radius:7px; border:1px solid var(--border); background:#0F172A; color:#F8FAFC; font-weight:600; cursor:pointer; font-size:13.5px; }
+  button.alt { background:var(--surface); color:var(--text); }
+  .banner { padding:12px 16px; border-radius:9px; font-family:var(--mono); font-size:13px; font-weight:700; margin-bottom:16px; }
+  .banner.ok { background:var(--accent-bg); border:1px solid #6EE7B7; color:#065F46; }
+  .banner.err { background:var(--danger-bg); border:1px solid #FCA5A5; color:var(--danger); }
+  .chain { display:grid; gap:12px; }
+  .ev { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 16px; font-family:var(--mono); font-size:12px; }
+  .ev.broken { border-color:var(--danger); background:var(--danger-bg); }
+  .ev input { width:100%; margin-top:6px; padding:7px 9px; font-family:var(--mono); font-size:12px; border:1px solid var(--border); border-radius:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow"><a href="index.html">&larr; All Tools</a> · Issue 03 Edge Provenance Companion</div>
+  <h1>WebCrypto Ed25519 / SHA-256 Hash-Chain Tamper Verifier</h1>
+  <p style="color:var(--muted);margin:0;">Generates an ephemeral cryptographic keypair in your browser via <code>crypto.subtle</code>, signs a 4-event edge telemetry hash chain, and verifies tamper detection if even 1 character is altered post-seal.</p>
+  <div class="actions">
+    <button type="button" id="re-seal">Generate Fresh Keypair &amp; Seal Chain</button>
+    <button type="button" class="alt" id="tamper">Simulate 1-Byte Tamper on Event #2</button>
+  </div>
+  <div id="status" class="banner ok">Initializing WebCrypto chain...</div>
+  <div id="chain" class="chain"></div>
+</div>
+<script>
+(async function () {
+  const enc = new TextEncoder();
+  const hex = (buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  async function sha256(str) { return hex(await crypto.subtle.digest("SHA-256", enc.encode(str))); }
+
+  let algo = { name: "Ed25519" };
+  let keyPair = null;
+  let algoLabel = "Ed25519";
+  async function genKeys() {
+    try {
+      keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+      algo = { name: "Ed25519" };
+      algoLabel = "Ed25519";
+    } catch {
+      keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+      algo = { name: "ECDSA", hash: "SHA-256" };
+      algoLabel = "ECDSA-P256 (Ed25519 fallback)";
+    }
+  }
+
+  let events = [];
+  async function sealFresh() {
+    await genKeys();
+    const payloads = [
+      "seq=1|cam=KARGIL-FIX1|ts=2026-11-16T14:00:02Z|class=HCV_3AXLE|pcu=3.0",
+      "seq=2|cam=KARGIL-FIX1|ts=2026-11-16T14:00:09Z|class=CAR_PASSENGER|pcu=1.0",
+      "seq=3|cam=KARGIL-FIX1|ts=2026-11-16T14:15:00Z|flag=MISSING_PART_14_GAP_START",
+      "seq=4|cam=KARGIL-FIX1|ts=2026-11-16T15:00:04Z|class=TWO_WHEELER|pcu=0.5"
+    ];
+    events = [];
+    let prev = "0".repeat(64);
+    for (let i = 0; i < payloads.length; i++) {
+      const digest = await sha256(prev + "|" + payloads[i]);
+      const sig = hex(await crypto.subtle.sign(algo, keyPair.privateKey, enc.encode(digest)));
+      events.push({ idx: i + 1, payload: payloads[i], prev, sealedDigest: digest, sig });
+      prev = digest;
+    }
+    await renderAndVerify();
+  }
+
+  function unhex(str) {
+    const arr = new Uint8Array(str.length / 2);
+    for (let i = 0; i < arr.length; i++) arr[i] = parseInt(str.substr(i * 2, 2), 16);
+    return arr.buffer;
+  }
+
+  async function renderAndVerify() {
+    const box = document.getElementById("chain");
+    box.innerHTML = "";
+    let runningPrev = "0".repeat(64);
+    let firstBroken = null;
+    for (const ev of events) {
+      const recomputed = await sha256(runningPrev + "|" + ev.payload);
+      const sigOk = await crypto.subtle.verify(algo, keyPair.publicKey, unhex(ev.sig), enc.encode(recomputed));
+      const valid = (recomputed === ev.sealedDigest) && sigOk;
+      if (!valid && firstBroken === null) firstBroken = ev.idx;
+      runningPrev = recomputed;
+
+      const card = document.createElement("div");
+      card.className = "ev" + (valid ? "" : " broken");
+      card.innerHTML =
+        "<div><strong>Event #" + ev.idx + "</strong> · " + (valid ? "SIGNATURE &amp; LINK VALID" : "TAMPER DETECTED (HASH / SIGNATURE MISMATCH)") + "</div>" +
+        "<div style='color:#4B5563;margin-top:4px;'>prev_hash: " + ev.prev.slice(0, 24) + "... | sig (" + algoLabel + "): " + ev.sig.slice(0, 28) + "...</div>";
+      const inp = document.createElement("input");
+      inp.value = ev.payload;
+      inp.setAttribute("aria-label", "Event " + ev.idx + " payload");
+      inp.addEventListener("input", async () => { ev.payload = inp.value; await renderAndVerify(); });
+      card.appendChild(inp);
+      box.appendChild(card);
+    }
+    const st = document.getElementById("status");
+    if (firstBroken === null) {
+      st.className = "banner ok";
+      st.textContent = "CHAIN VERIFIED (" + algoLabel + " + SHA-256): All 4/4 event hashes and signatures match.";
+    } else {
+      st.className = "banner err";
+      st.textContent = "CHAIN REJECTED AT EVENT #" + firstBroken + ": Downstream hash chain invalidated; bundle inadmissible.";
+    }
+  }
+
+  document.getElementById("re-seal").addEventListener("click", sealFresh);
+  document.getElementById("tamper").addEventListener("click", async () => {
+    if (events[1]) {
+      events[1].payload = events[1].payload.replace("pcu=1.0", "pcu=9.0");
+      await renderAndVerify();
+    }
+  });
+  await sealFresh();
+})();
+</script>
+</body>
+</html>

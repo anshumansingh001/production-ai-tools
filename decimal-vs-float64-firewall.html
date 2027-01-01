@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Float64 &amp; 2-Dec FX vs. Deterministic Decimal Firewall Simulator — Anshuman Singh</title>
+<style>
+  :root { --bg:#FAF9F6; --surface:#FFFFFF; --alt:#F3F1EC; --border:#D6D1C7; --text:#111827; --muted:#4B5563; --accent:#047857; --accent-bg:#ECFDF5; --danger:#B91C1C; --danger-bg:#FEF2F2; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; --serif:Georgia,serif; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); line-height:1.6; padding:32px 18px 60px; }
+  .wrap { max-width:900px; margin:0 auto; }
+  a { color:var(--accent); font-weight:600; text-decoration:none; }
+  .eyebrow { font-family:var(--mono); font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:var(--accent); }
+  h1 { font-family:var(--serif); font-size:clamp(26px,3.6vw,36px); margin:6px 0 10px; line-height:1.15; }
+  .panel { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:22px; margin-top:20px; }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+  .preset { padding:6px 12px; border-radius:999px; border:1px solid var(--border); background:var(--alt); font-family:var(--mono); font-size:11.5px; cursor:pointer; font-weight:600; }
+  .preset:hover { border-color:var(--accent); color:var(--accent); }
+  .controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:14px; }
+  label { display:block; font-family:var(--mono); font-size:11px; text-transform:uppercase; color:var(--muted); margin-bottom:5px; font-weight:700; }
+  input, select { width:100%; padding:9px 11px; border-radius:7px; border:1px solid var(--border); font-family:var(--mono); font-size:14px; background:var(--bg); }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:18px; }
+  @media (max-width:680px) { .compare { grid-template-columns:1fr; } }
+  .col { border-radius:10px; padding:18px; border:1px solid var(--border); }
+  .col.bad { background:var(--danger-bg); border-color:#FCA5A5; }
+  .col.good { background:var(--accent-bg); border-color:#6EE7B7; }
+  .col h2 { font-size:15px; font-family:var(--mono); margin:0 0 10px; text-transform:uppercase; }
+  .col.bad h2 { color:var(--danger); }
+  .col.good h2 { color:var(--accent); }
+  .kv { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid rgba(0,0,0,0.08); font-size:13.5px; gap:10px; }
+  .kv strong { font-family:var(--mono); }
+  .badge { display:inline-block; padding:3px 8px; border-radius:5px; font-family:var(--mono); font-size:11.5px; font-weight:700; }
+  .badge.fail { background:#FEE2E2; color:#991B1B; }
+  .badge.pass { background:#D1FAE5; color:#065F46; }
+  footer { margin-top:28px; font-size:13px; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow"><a href="index.html">&larr; All Tools</a> · Issue 01 Companion Artifact</div>
+  <h1>IEEE-754 Float64 &amp; 2-Dec FX vs. Pure-Decimal Firewall</h1>
+  <p style="color:var(--muted);margin:0;">Inspect why financial document pipelines must keep LLMs and binary floating-point numbers out of tax rounding, batch totals, and multi-currency approval thresholds.</p>
+
+  <div class="panel">
+    <div class="presets">
+      <button class="preset" type="button" data-p="cad">Preset 1: CAD 7,000 @ 0.714286 ($5k CFO Bypass)</button>
+      <button class="preset" type="button" data-p="credit">Preset 2: -CAD 7,250 Short-Pay Sign Inversion</button>
+      <button class="preset" type="button" data-p="half">Preset 3: $35.855 x 5,000 Halfway Float Drift</button>
+      <button class="preset" type="button" data-p="inr">Preset 4: INR 423,750 @ 0.011800 FX Truncation</button>
+    </div>
+
+    <div class="controls">
+      <div>
+        <label for="ccy">Invoice Currency</label>
+        <select id="ccy">
+          <option value="CAD">CAD</option>
+          <option value="MXN">MXN</option>
+          <option value="INR">INR</option>
+          <option value="EUR">EUR</option>
+          <option value="USD">USD</option>
+        </select>
+      </div>
+      <div>
+        <label for="amt">Unit Amount (String)</label>
+        <input id="amt" type="text" value="7000.00" inputmode="decimal">
+      </div>
+      <div>
+        <label for="rows">Batch Row Count</label>
+        <input id="rows" type="number" min="1" max="100000" value="1">
+      </div>
+      <div>
+        <label for="fx">6-Decimal FX (-> USD)</label>
+        <input id="fx" type="text" value="0.714286" inputmode="decimal">
+      </div>
+    </div>
+
+    <div class="compare">
+      <div class="col bad">
+        <h2>Unwalled Float64 + 2-Dec FX</h2>
+        <div class="kv"><span>2-Dec Truncated FX</span><strong id="b-fx">0.71</strong></div>
+        <div class="kv"><span>Float64 Per-Row Round</span><strong id="b-row">$7,000.00</strong></div>
+        <div class="kv"><span>Batch USD Total (2-Dec FX)</span><strong id="b-usd">$4,970.00</strong></div>
+        <div class="kv"><span>Signed `$5,000` Gate (`x >= 5000`)</span><span id="b-gate" class="badge fail">BYPASSED</span></div>
+      </div>
+      <div class="col good">
+        <h2>Pure-Decimal Firewall + 6-Dec FX</h2>
+        <div class="kv"><span>Exact 6-Dec FX Scaled</span><strong id="g-fx">0.714286</strong></div>
+        <div class="kv"><span>Exact `ROUND_HALF_UP` Row</span><strong id="g-row">$7,000.00</strong></div>
+        <div class="kv"><span>Exact Batch USD Total</span><strong id="g-usd">$5,000.00</strong></div>
+        <div class="kv"><span>`abs(usd) >= $5,000.00` Gate</span><span id="g-gate" class="badge pass">HOLD: PENDING_CFO</span></div>
+      </div>
+    </div>
+    <p id="verdict" style="margin:14px 0 0;font-family:var(--mono);font-size:12.5px;color:var(--text);"></p>
+  </div>
+
+  <footer>
+    <span>Companion essay: <a href="https://anshuman-singh.com/essays/01-why-llms-must-never-do-accounting-math">Why Language Models Must Never Do Accounting Math</a></span>
+    <span>Colophon: Zero external JS · BigInt base-10 scaled arithmetic</span>
+  </footer>
+</div>
+<script>
+(function () {
+  const SCALE = 1000000000000n; // 1e12 exact fixed-point scale
+  function parseScaled(str, targetDecimals) {
+    const clean = String(str || "0").trim().replace(/,/g, "");
+    const m = clean.match(/^(-?)(\d+)(?:\.(\d+))?$/);
+    if (!m) return 0n;
+    const neg = m[1] === "-";
+    const whole = BigInt(m[2]);
+    const fracStr = (m[3] || "").slice(0, targetDecimals).padEnd(targetDecimals, "0");
+    const mag = whole * (10n ** BigInt(targetDecimals)) + BigInt(fracStr || "0");
+    return neg ? -mag : mag;
+  }
+  function roundHalfUp(scaledVal, dropDigits) {
+    const div = 10n ** BigInt(dropDigits);
+    const half = div / 2n;
+    return scaledVal >= 0n ? (scaledVal + half) / div : -((-scaledVal + half) / div);
+  }
+  function fmtCents(centsBig) {
+    const neg = centsBig < 0n;
+    const abs = neg ? -centsBig : centsBig;
+    const w = (abs / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    const f = String(abs % 100n).padStart(2, "0");
+    return (neg ? "-" : "") + w + "." + f;
+  }
+  const ccyEl = document.getElementById("ccy");
+  const amtEl = document.getElementById("amt");
+  const rowsEl = document.getElementById("rows");
+  const fxEl = document.getElementById("fx");
+
+  function update() {
+    const ccy = ccyEl.value;
+    const amtStr = amtEl.value.trim() || "0";
+    const rows = Math.max(1, Math.min(100000, parseInt(rowsEl.value || "1", 10)));
+    const fxStr = fxEl.value.trim() || "1.000000";
+
+    // Float64 + naive 2-dec FX truncation + signed comparison
+    const fAmt = parseFloat(amtStr.replace(/,/g, "")) || 0;
+    const fRowRound = Math.round(fAmt * 100) / 100;
+    const fxParts = fxStr.split(".");
+    const fx2Str = fxParts[0] + "." + ((fxParts[1] || "00").slice(0, 2).padEnd(2, "0"));
+    const fFx2 = parseFloat(fx2Str) || 0;
+    let fSum = 0;
+    const cap = Math.min(rows, 20000);
+    for (let i = 0; i < cap; i++) fSum += fRowRound;
+    if (rows > cap) fSum = fSum * (rows / cap);
+    const fUsd = Math.round(fSum * fFx2 * 100) / 100;
+    const naiveHold = fUsd >= 5000.0;
+
+    // Exact BigInt base-10 Decimal (6dp amount x 6dp FX -> 12dp -> ROUND_HALF_UP to 2dp)
+    const amt6 = parseScaled(amtStr, 6);
+    const row2Cents = roundHalfUp(amt6, 4); // per-row 2dp
+    const batchCents = row2Cents * BigInt(rows);
+    const fx6 = parseScaled(fxStr, 6);
+    const usdScaled8 = batchCents * fx6; // cents (2dp) * 6dp = 8dp
+    const usdCents = roundHalfUp(usdScaled8, 6);
+    const absUsdCents = usdCents < 0n ? -usdCents : usdCents;
+    const exactHold = absUsdCents >= 500000n;
+
+    document.getElementById("b-fx").textContent = fx2Str;
+    document.getElementById("b-row").textContent = ccy + " " + fRowRound.toFixed(2);
+    document.getElementById("b-usd").textContent = "$" + fUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const bg = document.getElementById("b-gate");
+    bg.textContent = naiveHold ? "HOLD: PENDING_CFO" : "AUTO_APPROVED (< $5k)";
+    bg.className = "badge " + (naiveHold === exactHold ? "pass" : "fail");
+
+    document.getElementById("g-fx").textContent = fxStr;
+    document.getElementById("g-row").textContent = ccy + " " + fmtCents(row2Cents);
+    document.getElementById("g-usd").textContent = "$" + fmtCents(usdCents);
+    const gg = document.getElementById("g-gate");
+    gg.textContent = exactHold ? "HOLD: PENDING_CFO" : "AUTO_APPROVED";
+    gg.className = "badge pass";
+
+    const deltaCents = Number(usdCents) - Math.round(fUsd * 100);
+    let msg = "Exact USD variance between pipelines: " + (deltaCents / 100).toFixed(2) + " USD.";
+    if (exactHold && !naiveHold) {
+      msg += " Control breach caught: naive path auto-approved an obligation requiring PENDING_CFO dual sign-off.";
+    }
+    document.getElementById("verdict").textContent = msg;
+  }
+
+  const PRESETS = {
+    cad: { ccy: "CAD", amt: "7000.00", rows: "1", fx: "0.714286" },
+    credit: { ccy: "CAD", amt: "-7250.00", rows: "1", fx: "0.720000" },
+    half: { ccy: "USD", amt: "35.855", rows: "5000", fx: "1.000000" },
+    inr: { ccy: "INR", amt: "423750.00", rows: "1", fx: "0.011800" }
+  };
+  document.querySelectorAll("[data-p]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = PRESETS[btn.getAttribute("data-p")];
+      ccyEl.value = p.ccy; amtEl.value = p.amt; rowsEl.value = p.rows; fxEl.value = p.fx;
+      update();
+    });
+  });
+  [ccyEl, amtEl, rowsEl, fxEl].forEach((el) => el.addEventListener("input", update));
+  update();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Courier Volumetric 500g Slab &amp; Margin Leakage Calculator — Anshuman Singh</title>
+<style>
+  :root { --bg:#FAF9F6; --surface:#FFFFFF; --border:#D6D1C7; --text:#111827; --muted:#4B5563; --accent:#047857; --accent-bg:#ECFDF5; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; --serif:Georgia,serif; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); line-height:1.6; padding:32px 18px 60px; }
+  .wrap { max-width:860px; margin:0 auto; }
+  a { color:var(--accent); font-weight:600; text-decoration:none; }
+  .eyebrow { font-family:var(--mono); font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:var(--accent); }
+  h1 { font-family:var(--serif); font-size:clamp(26px,3.6vw,36px); margin:6px 0 10px; }
+  .panel { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:22px; margin-top:20px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; }
+  label { display:block; font-family:var(--mono); font-size:11px; text-transform:uppercase; color:var(--muted); margin-bottom:5px; font-weight:700; }
+  input { width:100%; padding:9px 11px; border-radius:7px; border:1px solid var(--border); font-family:var(--mono); font-size:14px; background:var(--bg); }
+  .results { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px; margin-top:20px; }
+  .stat { background:var(--accent-bg); border:1px solid #6EE7B7; border-radius:10px; padding:14px 16px; }
+  .stat span { display:block; font-family:var(--mono); font-size:11px; text-transform:uppercase; color:var(--muted); }
+  .stat strong { font-family:var(--mono); font-size:22px; color:var(--text); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow"><a href="index.html">&larr; All Tools</a> · Deterministic Logistics Math</div>
+  <h1>Courier Volumetric Weight &amp; 500g Slab Leakage Calculator</h1>
+  <p style="color:var(--muted);margin:0;">Exact integer-gram calculator for <code>(L x W x H cm) / 5,000</code> volumetric weight rounded up to 500-gram courier billing slabs.</p>
+  <div class="panel">
+    <div class="grid">
+      <div><label for="dw">Dead Weight (grams)</label><input id="dw" type="number" value="480" min="1"></div>
+      <div><label for="l">Length (cm)</label><input id="l" type="number" value="25" step="0.1"></div>
+      <div><label for="w">Width (cm)</label><input id="w" type="number" value="20" step="0.1"></div>
+      <div><label for="h">Height (cm)</label><input id="h" type="number" value="15" step="0.1"></div>
+      <div><label for="base">First 500g Rate (INR)</label><input id="base" type="number" value="45"></div>
+      <div><label for="addl">Each Addl 500g (INR)</label><input id="addl" type="number" value="35"></div>
+      <div><label for="billed">Courier Billed Slabs</label><input id="billed" type="number" value="4" min="1"></div>
+      <div><label for="orders">Monthly Orders</label><input id="orders" type="number" value="10000" min="1"></div>
+    </div>
+    <div class="results">
+      <div class="stat"><span>Volumetric Weight</span><strong id="out-vol">1.500 kg</strong></div>
+      <div class="stat"><span>Contracted Chargeable</span><strong id="out-chg">1.50 kg (3 slabs)</strong></div>
+      <div class="stat"><span>Valid Freight / Order</span><strong id="out-valid">INR 115.00</strong></div>
+      <div class="stat"><span>Monthly Overcharge Claim</span><strong id="out-claim">INR 3,50,000</strong></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const ids = ["dw","l","w","h","base","addl","billed","orders"];
+  const els = Object.fromEntries(ids.map((k) => [k, document.getElementById(k)]));
+  function calc() {
+    const dwG = Math.max(1, Math.round(parseFloat(els.dw.value || "0")));
+    const lMm = Math.round((parseFloat(els.l.value || "0")) * 10);
+    const wMm = Math.round((parseFloat(els.w.value || "0")) * 10);
+    const hMm = Math.round((parseFloat(els.h.value || "0")) * 10);
+    // (L_cm * W_cm * H_cm) / 5000 kg == (lMm * wMm * hMm) / 5000000 grams
+    const volGrams = Math.round((lMm * wMm * hMm) / 5000);
+    const maxGrams = Math.max(dwG, volGrams);
+    const validSlabs = Math.max(1, Math.ceil(maxGrams / 500));
+    const billedSlabs = Math.max(validSlabs, parseInt(els.billed.value || String(validSlabs), 10));
+    const base = parseFloat(els.base.value || "0");
+    const addl = parseFloat(els.addl.value || "0");
+    const orders = Math.max(1, parseInt(els.orders.value || "1", 10));
+    const validInr = base + (validSlabs - 1) * addl;
+    const billedInr = base + (billedSlabs - 1) * addl;
+    const monthlyClaim = Math.max(0, (billedInr - validInr) * orders);
+
+    document.getElementById("out-vol").textContent = (volGrams / 1000).toFixed(3) + " kg";
+    document.getElementById("out-chg").textContent = (validSlabs * 0.5).toFixed(2) + " kg (" + validSlabs + " slabs)";
+    document.getElementById("out-valid").textContent = "INR " + validInr.toFixed(2);
+    document.getElementById("out-claim").textContent = "INR " + monthlyClaim.toLocaleString("en-IN");
+  }
+  ids.forEach((k) => els[k].addEventListener("input", calc));
+  calc();
+})();
+</script>
+</body>
+</html>
